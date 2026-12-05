@@ -111,9 +111,9 @@ class Model:
         b = np.array([rb for _, rb, _ in self.rows], dtype=float)
         return A, b
 
-    def exact_bound(self, Y: dict[int, int], lo, hi) -> int:
-        """D 倍した上界（整数）。"""
-        R = [D * cj for cj in self.c]
+    def exact_bound(self, Y: dict[int, int], lo, hi, cscale: int = D) -> int:
+        """D 倍した上界（整数）。cscale=0 のときは目的関数を除いた部分（実行不能の証明用）。"""
+        R = [cscale * cj for cj in self.c]
         tot = 0
         for k, y in Y.items():
             if y == 0:
@@ -202,11 +202,15 @@ def run(net, T, max_nodes=200000, log_every=200):
             res = solve_lp(m, lo, hi)
             if res.status == 2:  # 実行不能
                 y = farkas(m, lo, hi)
-                for scale in (10**3, 10**6, 10**9, 10**12):
-                    Y = {k: int(round(v * scale)) for k, v in enumerate(y) if v > 1e-12}
-                    if m.exact_bound(Y, lo, hi) < D * m.T:
-                        return ("leaf", Y)
-                raise RuntimeError("farkas certificate failed")
+                Y0 = {k: int(round(v * 10**9)) for k, v in enumerate(y) if v * 10**9 > 0.5}
+                F = m.exact_bound(Y0, lo, hi, cscale=0)
+                if F >= 0:
+                    raise RuntimeError(f"farkas certificate failed (F={F})")
+                top = m.exact_bound({}, lo, hi)  # 目的関数だけの上界（D 倍）
+                s_ = (top - D * m.T) // (-F) + 2
+                Y = {k: v * s_ for k, v in Y0.items()}
+                assert m.exact_bound(Y, lo, hi) < D * m.T
+                return ("leaf", Y)
             if res.status != 0:
                 raise RuntimeError(res.message)
             x = res.x
