@@ -42,20 +42,22 @@ def main(cert_path, name, out_path):
     m = Model(net, T)
     for S, u, w in c["cuts"]:
         m.add_cut(set(S), u, w)
-    absmax = [max([abs(a) for a in r.values()] or [0]) for r, _, _ in m.rows]
+    amax = max(abs(a) for r, _, _ in m.rows for a in r.values())
     cmax = max(e.w for e in net.edges)
 
     mags = []
 
     def walk(node):
         if "leaf" in node:
-            mags.append(D * cmax + sum(v * absmax[int(k)] for k, v in node["leaf"].items()))
+            mags.append(sum(node["leaf"].values()) * amax + D * cmax)
         else:
             walk(node["zero"])
             walk(node["one"])
 
     walk(c["tree"])
-    W = max(mags).bit_length() + 2
+    # 余白 K：n * 2^(W-K) < 2^W - 1 のため。成分の大きさの上界 < 2^(W-K-1) のため W を決める。
+    K = (m.n + 1).bit_length()
+    W = K + 1 + max(mags).bit_length()
     disj, excl = groups(net)
     vid = net.vid()
     edges = [f"⟨{vid[e.u]}, {vid[e.v]}, {e.w}⟩" for e in net.edges]
@@ -98,13 +100,14 @@ def cert : Cert where
   T := {T}
   D := {D}
   W := {W}
+  K := {K}
   cuts := {lean_list(cuts, 4)}
   tree := {''.join(tr)}
 
 end LongestTicket.Data.{name}
 """
     open(out_path, "w", encoding="utf-8").write(src)
-    print(f"wrote {out_path}: W={W}, cuts={len(cuts)}, rows={len(m.rows)}")
+    print(f"wrote {out_path}: W={W}, K={K}, cuts={len(cuts)}, rows={len(m.rows)}")
 
 
 if __name__ == "__main__":
