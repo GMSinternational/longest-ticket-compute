@@ -12,6 +12,7 @@
 - `compute/bnb.py` は、分枝限定法で最長経路を探す。あわせて、線形計画の双対から上界の証明書（JSON）を作り、Python の整数演算で検査する。
 - `compute/ilp.py` は、PuLP と CBC で同じ問題を別に解く。結果の照合に使う。
 - `compute/export_lean.py` は、証明書を Lean のデータファイルに書き出す。
+- `compute/check_certs.py` は、`certs/` の証明書をすべて Python の整数演算で検査し、Lean の検査器で確かめるためのファイルを書き出す。GitHub Actions は、この2つの検査を毎回行う。
 - `LeanFormal/Railway/LongestTicket/Spec.lean` は、路線網、有効な経路、経路の長さを定義する。
 - `LeanFormal/Railway/LongestTicket/Check.lean` は、制約の行を作り、証明書を検査する。
 - `LeanFormal/Railway/LongestTicket/Sound.lean` は、検査器の正しさの証明のうち、できたところまでを収める。

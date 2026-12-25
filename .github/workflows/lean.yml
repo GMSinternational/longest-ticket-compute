@@ -17,6 +17,13 @@ jobs:
       - name: No sorry or extra axioms in the sources
         run: |
           if grep -rnE '\b(sorry|admit|native_decide|axiom)\b' LeanFormal LeanFormal.lean; then exit 1; fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the certificates in Python
+        run: |
+          pip install numpy scipy
+          python compute/check_certs.py out/lean-certs
       - uses: leanprover/lean-action@v1
         with:
           use-mathlib-cache: true
@@ -28,3 +35,9 @@ jobs:
           std='(propext|Classical\.choice|Quot\.sound)'
           ok=$(grep -cE "(does not depend on any axioms|depends on axioms: \[$std(, $std)*\])$" axioms.txt)
           test "$want" -eq "$ok"
+      - name: Check the certificates with the Lean checker
+        run: |
+          for f in out/lean-certs/*.lean; do
+            echo "== $f"
+            lake env lean "$f"
+          done
