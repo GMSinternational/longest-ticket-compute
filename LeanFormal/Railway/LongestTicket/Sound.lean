@@ -623,7 +623,7 @@ theorem rows_sat (hN : N.WellFormed) (hg : groupsOk N = true) (h : Valid N r) {c
     (hc : cuts.all (cutOk N) = true) : ∀ row ∈ rows N cuts, Sat (vec N r) row := by
   have hg' : ∀ g ∈ N.disj ++ N.excl, (∀ i ∈ g.1, i < N.nE) ∧ (∀ i ∈ g.2, i < N.nE) := by
     intro g hmem
-    have h1 := List.all_eq_true.1 hg g hmem
+    have h1 := (Bool.and_eq_true_iff.1 (List.all_eq_true.1 hg g hmem)).1
     have h2 := fun i hi => of_decide_eq_true (List.all_eq_true.1 h1 i hi)
     exact ⟨fun i hi => h2 i (List.mem_append_left _ hi),
       fun i hi => h2 i (List.mem_append_right _ hi)⟩
@@ -797,7 +797,8 @@ theorem mem_incident_lt {v i : Nat} (h : i ∈ N.incident v) : i < N.nE :=
 theorem rows_lt (hN : N.WellFormed) (hg : groupsOk N = true) {cuts : List Cut}
     (hc : cuts.all (cutOk N) = true) : ∀ row ∈ rows N cuts, ∀ p ∈ row.1, p.1 < N.nVar := by
   have hg' : ∀ g ∈ N.disj ++ N.excl, ∀ i ∈ g.1 ++ g.2, i < N.nE := fun g hm i hi =>
-    of_decide_eq_true (List.all_eq_true.1 (List.all_eq_true.1 hg g hm) i hi)
+    of_decide_eq_true
+      (List.all_eq_true.1 (Bool.and_eq_true_iff.1 (List.all_eq_true.1 hg g hm)).1 i hi)
   have hdeg : ∀ v < N.nV, ∀ p ∈ (degRow N v).1, p.1 < N.nVar := by
     intro v hv p hp
     simp only [degRow, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil,

@@ -6,3 +6,9 @@ import LeanFormal
 #print axioms LongestTicket.weak_duality_bits
 #print axioms LongestTicket.rows_lt
 #print axioms LongestTicket.leaf_bound
+#print axioms LongestTicket.combine_spec
+#print axioms LongestTicket.sumPos_eq
+#print axioms LongestTicket.sumNeg_eq
+#print axioms LongestTicket.rows_nodup
+#print axioms LongestTicket.checkLeaf_bound
+#print axioms LongestTicket.checkLeaf_sound

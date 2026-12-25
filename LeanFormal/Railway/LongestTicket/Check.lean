@@ -192,9 +192,11 @@ def mkCtx (c : Cert) : Ctx :=
 def cutOk (k : Cut) : Bool :=
   decide (k.u < N.nV) && decide (k.w < N.nV) && k.S.testBit k.u && !k.S.testBit k.w
 
-/-- 選言制約と排他制約に現れる枝の番号が、すべて範囲内にある。 -/
+/-- 選言制約と排他制約に現れる枝の番号が、すべて範囲内にあり、1つの制約の中で重ならない。
+同じ番号が重なると、行の係数が `amax` を超え、詰めた整数の桁があふれることがある。 -/
 def groupsOk : Bool :=
-  (N.disj ++ N.excl).all fun g => (g.1 ++ g.2).all fun i => decide (i < N.nE)
+  (N.disj ++ N.excl).all fun g =>
+    ((g.1 ++ g.2).all fun i => decide (i < N.nE)) && decide (g.1 ++ g.2).Nodup
 
 /-- 証明書全体の検査。 -/
 def check (c : Cert) : Bool :=
