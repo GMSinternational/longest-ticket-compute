@@ -2,7 +2,7 @@
 
 このリポジトリは、JR の最長片道切符の経路を求め、それより長い有効な経路がないことの証明書を作るための計算用である。
 証明書は、定理証明支援系 Lean で書いた検査器で確かめる。
-検査器と構想のメモは、非公開のリポジトリ lean-formal に置いている。
+検査器は `LeanFormal/Railway/LongestTicket/` に置いている。構想のメモと、証明書を Lean の形式に書き出したファイルは、非公開のリポジトリ lean-formal に置いている。
 
 ## ファイルの構成
 
@@ -12,6 +12,9 @@
 - `compute/bnb.py` は、分枝限定法で最長経路を探す。あわせて、線形計画の双対から上界の証明書（JSON）を作り、Python の整数演算で検査する。
 - `compute/ilp.py` は、PuLP と CBC で同じ問題を別に解く。結果の照合に使う。
 - `compute/export_lean.py` は、証明書を Lean のデータファイルに書き出す。
+- `LeanFormal/Railway/LongestTicket/Spec.lean` は、路線網、有効な経路、経路の長さを定義する。
+- `LeanFormal/Railway/LongestTicket/Check.lean` は、制約の行を作り、証明書を検査する。
+- `LeanFormal/Railway/LongestTicket/Sound.lean` は、検査器の正しさの証明のうち、できたところまでを収める。
 - `certs/` には、四国、北海道、九州の証明書（JSON）を置いている。
 
 ```powershell
@@ -67,7 +70,7 @@ python compute/bnb.py shikoku -o out/cert_shikoku.json
   - この README。
 - **確認の状況**：
   - 証明書は、Python の整数演算と Lean の検査器の両方で確かめた。どちらも計算機による確認である。
-  - 検査器が正しいこと（検査に通れば本当に最長であること）の Lean での証明は、これから書く。
+  - 検査器が正しいこと（検査に通れば本当に最長であること）の Lean での証明は、途中まで進んでいる。証明できたのは、有効な経路から作った変数の値が制約の行をすべて満たし、目的関数の値が経路の長さに等しいことである。双対による上界の計算と、分枝限定法の木の検査が正しいことの証明は、これから書く。
   - gamishi による確認は、上に挙げた方針の判断である。コードと計算結果の確認は、計算機による。
 
 ## 保証

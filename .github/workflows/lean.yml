@@ -1,0 +1,30 @@
+name: Lean build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: No sorry or extra axioms in the sources
+        run: |
+          if grep -rnE '\b(sorry|admit|native_decide|axiom)\b' LeanFormal LeanFormal.lean; then exit 1; fi
+      - uses: leanprover/lean-action@v1
+        with:
+          use-mathlib-cache: true
+      - name: Axiom audit
+        run: |
+          set -o pipefail
+          lake env lean scripts_axioms.lean | tee axioms.txt
+          want=$(grep -c '^#print axioms' scripts_axioms.lean)
+          std='(propext|Classical\.choice|Quot\.sound)'
+          ok=$(grep -cE "(does not depend on any axioms|depends on axioms: \[$std(, $std)*\])$" axioms.txt)
+          test "$want" -eq "$ok"
