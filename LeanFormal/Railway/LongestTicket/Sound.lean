@@ -1,12 +1,14 @@
 /-
-# 最長片道切符：有効な経路が制約の行をすべて満たすこと
+# 最長片道切符：検査器の正しさの証明（有効な経路が行を満たすこと、弱双対性）
 
 有効な経路 `r` から変数の値 `vec N r`（枝の使用 x、駅の使用 p、端点の q と d）を作り、
-次の3つを示す。
+次のことを示す。
 
 * `vec_bounds`：どの値も 0 以上 1 以下である。
 * `cost_vec`：目的関数の値は、経路の長さに等しい。
 * `rows_sat`：線形緩和の行 `rows` を、すべて満たす。
+* `weak_duality`、`weak_duality_bits`：行をすべて満たす値について、双対の係数から目的関数の上界が決まる。
+* `leaf_bound`：有効な経路の長さは、分枝限定法の木の葉で双対の係数から決まる上界以下である。
 
 経路の形は、一本の線、輪、輪と線のつながったものの3種類がある。始発駅を `s`、最後の駅を `t` とすると、
 `q` と `d` は次のように決める。
@@ -639,5 +641,247 @@ theorem rows_sat (hN : N.WellFormed) (hg : groupsOk N = true) (h : Valid N r) {c
   · exact cutRow_sat h (List.all_eq_true.1 hc c hcm)
 
 end Sound
+
+/-! ### 弱双対性
+
+行の番号と双対の係数の並び `ys` について、行の線形結合 `Σ Y_k (行 k)` を作り、目的関数の `D` 倍の上界を示す。
+詰めた整数は使わず、行の意味（`ev`）だけで述べる。`Check.lean` の `combine` と `checkLeaf` が
+この上界を計算していることは、別に示す。 -/
+
+/-- 係数の並び `l` での変数 `j` の係数（同じ番号が重なれば足す）。 -/
+def coef (l : List (Nat × Int)) (j : Nat) : Int := (l.map fun p => if p.1 = j then p.2 else 0).sum
+
+/-- 番号 `k` の行（範囲外なら、常に成り立つ空の行 `0 ≤ 0`）。 -/
+def rowAt (rs : List Row) (k : Nat) : Row := rs.getD k ([], 0)
+
+/-- 行の線形結合での変数 `j` の係数 `Σ Y_k a_kj`。 -/
+def dualCoef (rs : List Row) (ys : List (Nat × Nat)) (j : Nat) : Int :=
+  (ys.map fun p => (p.2 : Int) * coef (rowAt rs p.1).1 j).sum
+
+/-- 行の線形結合の右辺 `Σ Y_k b_k`。 -/
+def dualRhs (rs : List Row) (ys : List (Nat × Nat)) : Int :=
+  (ys.map fun p => (p.2 : Int) * (rowAt rs p.1).2).sum
+
+/-- 残りの係数 `R_j = D c_j - Σ Y_k a_kj`。 -/
+def resid (D : Nat) (c : Nat → Int) (rs : List Row) (ys : List (Nat × Nat)) (j : Nat) : Int :=
+  (D : Int) * c j - dualCoef rs ys j
+
+theorem sum_map_add' (f g : Nat → Int) (l : List Nat) :
+    (l.map fun j => f j + g j).sum = (l.map f).sum + (l.map g).sum := by
+  induction l with
+  | nil => simp
+  | cons a l ih => simp only [List.map_cons, List.sum_cons, ih]; ring
+
+theorem sum_map_mul' (a : Int) (f : Nat → Int) (l : List Nat) :
+    (l.map fun j => a * f j).sum = a * (l.map f).sum := by
+  induction l with
+  | nil => simp
+  | cons b l ih => simp only [List.map_cons, List.sum_cons, ih]; ring
+
+theorem sum_map_le' (f g : Nat → Int) (l : List Nat) (h : ∀ j ∈ l, f j ≤ g j) :
+    (l.map f).sum ≤ (l.map g).sum := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    have h1 := h a (by simp)
+    have h2 := ih fun j hj => h j (by simp [hj])
+    simp only [List.map_cons, List.sum_cons]; omega
+
+theorem sum_single (f : Nat → Int) (k : Nat) (l : List Nat) (hl : l.Nodup) (hk : k ∈ l) :
+    (l.map fun j => if k = j then f j else 0).sum = f k := by
+  induction l with
+  | nil => simp at hk
+  | cons a l ih =>
+    obtain ⟨ha, hl⟩ := List.nodup_cons.1 hl
+    simp only [List.map_cons, List.sum_cons]
+    by_cases hka : k = a
+    · subst hka
+      have h0 : (l.map fun j => if k = j then f j else 0) = l.map fun _ => (0 : Int) :=
+        List.map_congr_left fun j hj => ite_eq_right fun h : k = j => ha (h ▸ hj)
+      rw [h0]; simp
+    · rw [ite_eq_right hka, ih hl ((List.mem_cons.1 hk).resolve_left hka)]; simp
+
+/-- 行の値を、変数ごとの係数の和に直す。 -/
+theorem ev_eq_coef (z : Nat → Int) (n : Nat) (l : List (Nat × Int)) (h : ∀ p ∈ l, p.1 < n) :
+    ev z l = ((List.range n).map fun j => coef l j * z j).sum := by
+  induction l with
+  | nil => simp [ev, coef]
+  | cons p l ih =>
+    have h1 : (fun j => coef (p :: l) j * z j) =
+        fun j => (if p.1 = j then p.2 * z j else 0) + coef l j * z j := by
+      funext j; simp only [coef, List.map_cons, List.sum_cons]; split_ifs <;> ring
+    rw [ev_cons, ih fun q hq => h q (by simp [hq]), h1, sum_map_add',
+      sum_single (fun j => p.2 * z j) p.1 _ List.nodup_range (List.mem_range.2 (h p (by simp)))]
+
+theorem rowAt_mem (rs : List Row) (k : Nat) : rowAt rs k ∈ rs ∨ rowAt rs k = ([], 0) := by
+  unfold rowAt
+  rw [List.getD_eq_getElem?_getD]
+  by_cases hk : k < rs.length
+  · left; rw [List.getElem?_eq_getElem hk]; exact List.getElem_mem hk
+  · right; rw [List.getElem?_eq_none (by omega)]; rfl
+
+/-- 行をすべて満たすなら、0 以上の係数による線形結合も満たす。 -/
+theorem dual_comb_le (z : Nat → Int) (n : Nat) (rs : List Row) (hs : ∀ r ∈ rs, Sat z r)
+    (hv : ∀ r ∈ rs, ∀ p ∈ r.1, p.1 < n) (ys : List (Nat × Nat)) :
+    ((List.range n).map fun j => dualCoef rs ys j * z j).sum ≤ dualRhs rs ys := by
+  induction ys with
+  | nil => simp [dualCoef, dualRhs]
+  | cons p ys ih =>
+    have hrow : Sat z (rowAt rs p.1) ∧ ∀ q ∈ (rowAt rs p.1).1, q.1 < n := by
+      rcases rowAt_mem rs p.1 with hm | h0
+      · exact ⟨hs _ hm, hv _ hm⟩
+      · rw [h0]; simp [Sat, ev]
+    have h1 : (fun j => dualCoef rs (p :: ys) j * z j) =
+        fun j => (p.2 : Int) * (coef (rowAt rs p.1).1 j * z j) + dualCoef rs ys j * z j := by
+      funext j; simp only [dualCoef, List.map_cons, List.sum_cons]; ring
+    have h2 : dualRhs rs (p :: ys) = (p.2 : Int) * (rowAt rs p.1).2 + dualRhs rs ys := by
+      simp [dualRhs]
+    rw [h1, h2, sum_map_add', sum_map_mul', ← ev_eq_coef z n _ hrow.2]
+    have h3 := mul_le_mul_of_nonneg_left hrow.1 (Int.natCast_nonneg p.2)
+    linarith
+
+/-- 目的関数の `D` 倍は、`Σ Y_k b_k` と残りの係数の寄与の和で抑えられる。 -/
+theorem cost_le_resid (z c : Nat → Int) (n D : Nat) (rs : List Row) (hs : ∀ r ∈ rs, Sat z r)
+    (hv : ∀ r ∈ rs, ∀ p ∈ r.1, p.1 < n) (ys : List (Nat × Nat)) :
+    (D : Int) * ((List.range n).map fun j => c j * z j).sum ≤
+      dualRhs rs ys + ((List.range n).map fun j => resid D c rs ys j * z j).sum := by
+  have h1 := dual_comb_le z n rs hs hv ys
+  have h2 : (fun j => (D : Int) * (c j * z j)) =
+      fun j => dualCoef rs ys j * z j + resid D c rs ys j * z j := by
+    funext j; unfold resid; ring
+  rw [← sum_map_mul', h2, sum_map_add']
+  linarith
+
+/-- 弱双対性。`z` が行をすべて満たし、各変数が下限 `lo` と上限 `hi` の間にあるなら、
+目的関数の `D` 倍は `Σ Y_k b_k + Σ_j max (R_j * hi j) (R_j * lo j)` 以下である。 -/
+theorem weak_duality (z c lo hi : Nat → Int) (n D : Nat) (rs : List Row)
+    (hs : ∀ r ∈ rs, Sat z r) (hv : ∀ r ∈ rs, ∀ p ∈ r.1, p.1 < n)
+    (hb : ∀ j < n, lo j ≤ z j ∧ z j ≤ hi j) (ys : List (Nat × Nat)) :
+    (D : Int) * ((List.range n).map fun j => c j * z j).sum ≤
+      dualRhs rs ys + ((List.range n).map fun j =>
+        max (resid D c rs ys j * hi j) (resid D c rs ys j * lo j)).sum := by
+  refine (cost_le_resid z c n D rs hs hv ys).trans (add_le_add_right (sum_map_le' _ _ _ ?_) _)
+  intro j hj
+  obtain ⟨h1, h2⟩ := hb j (List.mem_range.1 hj)
+  rcases le_total 0 (resid D c rs ys j) with hr | hr
+  · exact (mul_le_mul_of_nonneg_left h2 hr).trans (le_max_left _ _)
+  · exact (mul_le_mul_of_nonpos_left h1 hr).trans (le_max_right _ _)
+
+/-- 弱双対性を、検査器が計算する形で述べたもの。`H j` は変数 `j` の上限が 1 であること、
+`L j` は下限が 1 であることを表す（そうでなければ上限、下限は 0）。
+上限 1 の変数の正の係数の和と、下限 1 の変数の負の係数の和が、上界に加わる。 -/
+theorem weak_duality_bits (z c : Nat → Int) (H L : Nat → Bool) (n D : Nat) (rs : List Row)
+    (hs : ∀ r ∈ rs, Sat z r) (hv : ∀ r ∈ rs, ∀ p ∈ r.1, p.1 < n)
+    (hb : ∀ j < n, (if L j then 1 else 0) ≤ z j ∧ z j ≤ (if H j then 1 else 0))
+    (ys : List (Nat × Nat)) :
+    (D : Int) * ((List.range n).map fun j => c j * z j).sum ≤
+      dualRhs rs ys +
+        ((List.range n).map fun j => if H j then max (resid D c rs ys j) 0 else 0).sum +
+        ((List.range n).map fun j => if L j then min (resid D c rs ys j) 0 else 0).sum := by
+  refine (weak_duality z c _ _ n D rs hs hv hb ys).trans ?_
+  rw [add_assoc, ← sum_map_add']
+  refine add_le_add_right (sum_map_le' _ _ _ ?_) _
+  intro j hj
+  have h := hb j (List.mem_range.1 hj)
+  cases hH : H j <;> cases hL : L j <;> simp only [hH, hL] at h ⊢ <;> simp at h ⊢
+  -- 残るのは、上限 0 と下限 1 が重なる、あり得ない場合だけ
+  omega
+
+section Leaf
+variable {N : Net} {r : Route}
+
+theorem mem_incident_lt {v i : Nat} (h : i ∈ N.incident v) : i < N.nE :=
+  List.mem_range.1 (List.mem_filter.1 h).1
+
+/-- 線形緩和の行に現れる変数の番号は、すべて範囲内にある。 -/
+theorem rows_lt (hN : N.WellFormed) (hg : groupsOk N = true) {cuts : List Cut}
+    (hc : cuts.all (cutOk N) = true) : ∀ row ∈ rows N cuts, ∀ p ∈ row.1, p.1 < N.nVar := by
+  have hg' : ∀ g ∈ N.disj ++ N.excl, ∀ i ∈ g.1 ++ g.2, i < N.nE := fun g hm i hi =>
+    of_decide_eq_true (List.all_eq_true.1 (List.all_eq_true.1 hg g hm) i hi)
+  have hdeg : ∀ v < N.nV, ∀ p ∈ (degRow N v).1, p.1 < N.nVar := by
+    intro v hv p hp
+    simp only [degRow, List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil,
+      or_false] at hp
+    rcases hp with ⟨i, hi, rfl⟩ | rfl | rfl | rfl
+    · have := mem_incident_lt hi; simp only [Net.nVar]; omega
+    all_goals simp only [Net.nVar, Net.ip, Net.iq, Net.id]; omega
+  intro row hrow p hp
+  simp only [rows, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons,
+    List.not_mem_nil, or_false, List.mem_range] at hrow
+  rcases hrow with ((((⟨v, hv, hr⟩ | ⟨i, hi, hr⟩) | (rfl | rfl)) | ⟨g, hd, rfl⟩) | ⟨g, hd, rfl⟩) |
+    ⟨c, hcm, rfl⟩
+  · simp only [vertexRows, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact hdeg v hv p hp
+    · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
+      exact hdeg v hv q hq
+    all_goals
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl <;> simp only [Net.nVar, Net.ip, Net.iq, Net.id] <;> omega
+  · have he : N.edge i ∈ N.edges := by
+      have hi' : i < N.edges.length := hi
+      unfold Net.edge
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi']
+      exact List.getElem_mem hi'
+    have hlt := hN.ends_lt _ he
+    simp only [edgeRows, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl <;>
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp <;>
+      rcases hp with rfl | rfl <;> simp only [Net.nVar, Net.ip] <;> omega
+  · simp only [endsRow, List.mem_append, List.mem_map, List.mem_range] at hp
+    rcases hp with ⟨v, hv, rfl⟩ | ⟨v, hv, rfl⟩ <;> simp only [Net.nVar, Net.iq, Net.id] <;> omega
+  · simp only [dsumRow, List.mem_map, List.mem_range] at hp
+    obtain ⟨v, hv, rfl⟩ := hp
+    simp only [Net.nVar, Net.id]; omega
+  · have h1 := hg' g (List.mem_append_left _ hd)
+    simp only [disjRow, List.mem_append, List.mem_map] at hp
+    rcases hp with ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ <;>
+      have := h1 i (by simp [hi]) <;> simp only [Net.nVar] <;> omega
+  · have h1 := hg' g (List.mem_append_right _ hd)
+    simp only [exclRow, List.mem_append, List.mem_map] at hp
+    rcases hp with ⟨i, hi, rfl⟩ | ⟨i, hi, rfl⟩ <;>
+      have := h1 i (by simp [hi]) <;> simp only [Net.nVar] <;> omega
+  · have h1 := List.all_eq_true.1 hc c hcm
+    simp only [cutOk, Bool.and_eq_true, decide_eq_true_eq] at h1
+    simp only [cutRow, List.mem_append, List.mem_map, List.mem_filter, List.mem_range,
+      List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with ⟨i, hi, rfl⟩ | rfl | rfl <;> simp only [Net.nVar, Net.ip] <;> omega
+
+/-- 目的関数を全変数にわたって足しても、経路の長さになる（枝以外の変数の係数は 0）。 -/
+theorem cost_vec_all (h : Valid N r) :
+    ((List.range N.nVar).map fun j => N.cost j * vec N r j).sum = (r.length N : Int) := by
+  rw [← cost_vec h, Net.nVar, List.range_add, List.map_append, List.sum_append]
+  have h0 : ((List.range (3 * N.nV)).map (N.nE + ·)).map (fun j => N.cost j * vec N r j) =
+      (List.range (3 * N.nV)).map fun _ => (0 : Int) := by
+    rw [List.map_map]
+    exact List.map_congr_left fun j _ => by simp [Net.cost]
+  rw [h0]; simp
+
+/-- 葉での上界。有効な経路 `r` の値が、葉までの分枝で決まる下限 `L` と上限 `H` に合うなら、
+その長さの `D` 倍は双対の係数 `ys` から計算した上界以下である。 -/
+theorem leaf_bound (hN : N.WellFormed) (hg : groupsOk N = true) (h : Valid N r)
+    {cuts : List Cut} (hc : cuts.all (cutOk N) = true) (D : Nat) (H L : Nat → Bool)
+    (hH : ∀ j < N.nVar, H j = false → vec N r j = 0)
+    (hL : ∀ j < N.nVar, L j = true → vec N r j = 1) (ys : List (Nat × Nat)) :
+    (D : Int) * r.length N ≤
+      dualRhs (rows N cuts) ys +
+        ((List.range N.nVar).map fun j =>
+          if H j then max (resid D N.cost (rows N cuts) ys j) 0 else 0).sum +
+        ((List.range N.nVar).map fun j =>
+          if L j then min (resid D N.cost (rows N cuts) ys j) 0 else 0).sum := by
+  rw [← cost_vec_all h]
+  refine weak_duality_bits (vec N r) N.cost H L N.nVar D (rows N cuts) (rows_sat hN hg h hc)
+    (rows_lt hN hg hc) ?_ ys
+  intro j hj
+  obtain ⟨h0, h1⟩ := vec_bounds h j
+  constructor
+  · split_ifs with hl
+    · rw [hL j hj hl]
+    · exact h0
+  · split_ifs with hh
+    · exact h1
+    · rw [hH j hj (by simpa using hh)]
+
+end Leaf
 
 end LongestTicket
