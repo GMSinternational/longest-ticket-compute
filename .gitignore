@@ -1,6 +1,7 @@
 __pycache__/
 *.json
 !data/**/*.json
+!certs/*.json
 out/
 !lake-manifest.json
 .lake/
