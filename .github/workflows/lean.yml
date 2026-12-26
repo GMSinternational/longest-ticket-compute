@@ -35,9 +35,15 @@ jobs:
           std='(propext|Classical\.choice|Quot\.sound)'
           ok=$(grep -cE "(does not depend on any axioms|depends on axioms: \[$std(, $std)*\])$" axioms.txt)
           test "$want" -eq "$ok"
-      - name: Check the certificates with the Lean checker
+      - name: Prove that the recorded routes are longest
         run: |
+          set -o pipefail
+          : > longest.txt
           for f in out/lean-certs/*.lean; do
             echo "== $f"
-            lake env lean "$f"
+            lake env lean "$f" | tee -a longest.txt
           done
+          want=$(ls out/lean-certs/*.lean | wc -l)
+          std='(propext|Classical\.choice|Quot\.sound)'
+          ok=$(grep -cE "\.longest' depends on axioms: \[$std(, $std)*\]$" longest.txt)
+          test "$want" -eq "$ok"

@@ -12,3 +12,6 @@ import LeanFormal
 #print axioms LongestTicket.rows_nodup
 #print axioms LongestTicket.checkLeaf_bound
 #print axioms LongestTicket.checkLeaf_sound
+#print axioms LongestTicket.checkTree_sound
+#print axioms LongestTicket.check_sound
+#print axioms LongestTicket.isLongest_of_check

@@ -12,10 +12,12 @@
 - `compute/bnb.py` は、分枝限定法で最長経路を探す。あわせて、線形計画の双対から上界の証明書（JSON）を作り、Python の整数演算で検査する。
 - `compute/ilp.py` は、PuLP と CBC で同じ問題を別に解く。結果の照合に使う。
 - `compute/export_lean.py` は、証明書を Lean のデータファイルに書き出す。
-- `compute/check_certs.py` は、`certs/` の証明書をすべて Python の整数演算で検査し、Lean の検査器で確かめるためのファイルを書き出す。GitHub Actions は、この2つの検査を毎回行う。
+- `compute/check_certs.py` は、`certs/` の証明書をすべて Python の整数演算で検査し、記録した経路が最長であることを Lean の定理として述べるファイルを書き出す。GitHub Actions は、この2つの検査を毎回行う。
 - `LeanFormal/Railway/LongestTicket/Spec.lean` は、路線網、有効な経路、経路の長さを定義する。
 - `LeanFormal/Railway/LongestTicket/Check.lean` は、制約の行を作り、証明書を検査する。
-- `LeanFormal/Railway/LongestTicket/Sound.lean` は、検査器の正しさの証明のうち、できたところまでを収める。`Packed.lean` は、そのうち大きな整数に詰めて行う計算の部分である。
+- `LeanFormal/Railway/LongestTicket/Sound.lean` は、検査器の正しさの証明のうち、有効な経路が制約の行を満たすことと、双対による上界を収める。
+- `LeanFormal/Railway/LongestTicket/Packed.lean` は、検査器が大きな整数に詰めて行う計算が、その上界に一致することを証明する。
+- `LeanFormal/Railway/LongestTicket/Main.lean` は、検査に通れば本当に最長であること（主定理）を証明する。
 - `certs/` には、四国、北海道、九州の証明書（JSON）を置いている。
 
 ```powershell
@@ -67,11 +69,12 @@ python compute/bnb.py shikoku -o out/cert_shikoku.json
   - 定式化（線形計画の行の設計）。
   - Python のコード。
   - 証明書の生成。
-  - Lean の仕様と検査器。
+  - Lean の仕様と検査器、その正しさの証明。
   - この README。
 - **確認の状況**：
   - 証明書は、Python の整数演算と Lean の検査器の両方で確かめた。どちらも計算機による確認である。
-  - 検査器が正しいこと（検査に通れば本当に最長であること）の Lean での証明は、途中まで進んでいる。証明できたのは、有効な経路から作った変数の値が制約の行をすべて満たし、目的関数の値が経路の長さに等しいことと、双対の係数から求めた値が経路の長さの上界になること（弱双対性）と、検査器が大きな整数に詰めて行う計算がこの上界に一致することである。分枝限定法の木の検査が正しいことの証明は、これから書く。
+  - 検査器が正しいこと（検査に通れば本当に最長であること）は、Lean で証明した（`Main.lean` の `isLongest_of_check`）。使っている公理は、Lean の標準の3つ（`propext`、`Classical.choice`、`Quot.sound`）だけである。
+  - 四国 672.9 km、北海道 1,545.9 km、九州 1,321.8 km の経路は、それぞれの地域の路線網で最長であることを、この定理から導いた。成り立つのは、`Spec.lean` の定義と、`data/nue-lop/` のデータから作った路線網についてである。定義が規則の条文に合っていることと、データが実際の路線網に合っていることは、この証明の対象ではない。
   - gamishi による確認は、上に挙げた方針の判断である。コードと計算結果の確認は、計算機による。
 
 ## 保証

@@ -6,7 +6,8 @@
   1. 記録された経路が有効な片道経路で、その長さが T - 1 である。
   2. 分枝限定法の木の各葉で、双対による上界が D T を下回る（bnb.check）。
 出力先を与えると、証明書ごとに Lean のデータファイル（export_lean.py）と、
-検査器がその証明書を受け入れることをカーネルで確かめるファイルを書き出す。
+記録した経路が最長であること（`longest`）を、検査器の正しさの定理から導くファイルを書き出す。
+計算は、カーネルで行う（`decide +kernel`）。
 """
 from __future__ import annotations
 
@@ -45,9 +46,16 @@ def write_lean(path: pathlib.Path, out: pathlib.Path) -> None:
     data = out / f"{name}.lean"
     export(str(path), name, str(data))
     src = data.read_text(encoding="utf-8")
+    src = src.replace("import LeanFormal.Railway.LongestTicket.Check\n",
+                      "import LeanFormal.Railway.LongestTicket.Main\n")
     data.write_text(src + f"""
 open LongestTicket.Data.{name} in
-example : LongestTicket.check net cert = true := by decide +kernel
+/-- 記録した経路は、この地域の路線網で最長である。 -/
+theorem LongestTicket.Data.{name}.longest : LongestTicket.IsLongest net route :=
+  LongestTicket.isLongest_of_check (c := cert) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+#print axioms LongestTicket.Data.{name}.longest
 """, encoding="utf-8")
 
 
